@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>台股交易紀錄面板 | 雲端條狀旗艦版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #f0f2f5; --card-bg: #ffffff; --text-main: #2c3e50; --text-muted: #7f8c8d;
+            --up-color: #e63946; --down-color: #2a9d8f; --border-color: #dcdde1;
+            --primary: #2980b9; --secondary: #8e44ad; --success: #27ae60;
+        }
+
+        body { font-family: '-apple-system', 'BlinkMacSystemFont', 'Microsoft JhengHei', Arial, sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; padding: 15px; }
+        h1, h2, h3 { color: var(--text-main); margin-top: 0; }
+        h1 { border-bottom: 3px solid var(--primary); padding-bottom: 10px; font-size: 1.5rem; }
+        h2 { font-size: 1.1rem; border-left: 4px solid var(--primary); padding-left: 10px; margin-bottom: 15px; }
+
+        .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr; gap: 15px; margin-bottom: 15px; }
+        @media (min-width: 768px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+        
+        .card { background-color: var(--card-bg); border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); padding: 15px; }
+        
+        .metric-box { text-align: center; padding: 12px; background: #f8f9fa; border-radius: 6px; border: 1px solid var(--border-color); }
+        .metric-box h3 { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 5px; }
+        .metric-box p { font-size: 1.5rem; font-weight: bold; margin: 0; }
+
+        .toolbar { display: flex; flex-wrap: wrap; gap: 10px; background: #e8f4f8; padding: 15px; border-radius: 8px; margin-bottom: 15px; align-items: center; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+        
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px; font-weight: bold; }
+        .form-group input, .form-group select { padding: 12px 10px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 16px !important; background-color: #fff; -webkit-appearance: none; }
+        
+        button { background-color: var(--primary); color: white; border: none; padding: 12px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px; transition: 0.2s; width: 100%; }
+        @media (min-width: 768px) { button { width: auto; } .form-grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } }
+        button:hover { filter: brightness(1.1); }
+        button.btn-sec { background-color: var(--secondary); }
+        button.btn-excel { background-color: var(--success); }
+        button.btn-print { background-color: #34495e; }
+        button.btn-inline { padding: 6px 12px; font-size: 14px; width: auto; }
+
+        table { width: 100%; border-collapse: separate; border-spacing: 0 8px; font-size: 0.95rem; margin-top: -8px; }
+        th, td { padding: 14px 10px; text-align: right; border: none; }
+        th { color: var(--text-muted); padding-bottom: 4px; border-bottom: 2px solid var(--border-color); }
+        th:first-child, td:first-child { text-align: left; }
+
+        tbody tr { background-color: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.06); border: 1px solid #f0f0f0; transition: 0.2s; }
+        tbody tr:hover { transform: translateY(-1px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        tbody td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+        tbody td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+
+        .profit { color: var(--up-color); font-weight: bold; }
+        .loss { color: var(--down-color); font-weight: bold; }
+        .chart-container { position: relative; height: 250px; width: 100%; }
+        
+        .inline-update { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+        .inline-update input { width: 80px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; text-align: right; font-size: 16px !important; }
+
+        @media (max-width: 768px) {
+            table, thead, tbody, th, td, tr { display: block; }
+            thead tr { display: none; } 
+            
+            tbody tr { 
+                margin-bottom: 15px; border-radius: 10px; padding: 10px 15px; 
+                background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border: 1px solid var(--border-color); 
+            }
+            tbody td { 
+                display: flex; justify-content: space-between; align-items: center; 
+                padding: 10px 0; border-bottom: 1px solid #f4f4f4; text-align: right; 
+            }
+            tbody td:last-child { border-bottom: none; }
+            tbody td:first-child, tbody td:last-child { border-radius: 0; }
+            
+            tbody td::before { 
+                content: attr(data-label); font-weight: bold; color: var(--text-muted); text-align: left; flex-shrink: 0;
+            }
+            .inline-update { width: auto; }
+        }
+
+        @media print {
+            body { background-color: white; padding: 0; }
+            .toolbar, .card form, button, .inline-update input, .no-print { display: none !important; }
+            .card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; margin-bottom: 20px; }
+            .inline-update::before { content: attr(data-price); }
+            h1 { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1 class="no-print">📊 台股專業操盤面板</h1>
+
+    <div class="grid-4" id="metricsPanel">
+        <div class="metric-box"><h3>總投入資金 (成本)</h3><p id="metric-cost">$ 0</p></div>
+        <div class="metric-box"><h3>庫存總值 (市值)</h3><p id="metric-market">$ 0</p></div>
+        <div class="metric-box"><h3>庫存總損益 (未實現)</h3><p id="metric-pnl">$ 0</p></div>
+        <div class="metric-box"><h3>已實現損益 (含息)</h3><p id="metric-realized" style="color: var(--primary)">$ 0</p></div>
+    </div>
+
+    <div class="toolbar no-print">
+        <strong>📈 報表工具：</strong>
+        <button class="btn-excel" onclick="exportExcel()">📊 匯出 Excel (CSV)</button>
+        <button class="btn-print" onclick="window.print()">🖨️ 列印</button>
+        <span style="margin-left:auto;"></span>
+        <strong>券商設定：</strong>
+        <input type="number" id="sys_discount" value="60" style="width: 50px; padding: 4px; text-align: center;"> <span style="font-size: 0.9rem;">%</span>
+        <button id="btn_recalc" class="btn-inline" style="background-color: var(--secondary); margin-left: 5px;" onclick="recalculateAllFees()">🔄 全面套用</button>
+    </div>
+
+    <div class="card no-print" style="margin-bottom: 20px;">
+        <h2>✍️ 新增交易紀錄</h2>
+        <form id="addRecordForm" class="form-grid">
+            <div class="form-group"><label>日期</label><input type="date" id="r_date" required></div>
+            <div class="form-group">
+                <label>動作</label>
+                <select id="r_action">
+                    <option value="買進">買進</option><option value="賣出">賣出</option>
+                    <option value="現金股利">現金股利</option><option value="股票股利">股票股利</option>
+                </select>
+            </div>
+            <div class="form-group"><label>代號與名稱</label><input type="text" id="r_code" placeholder="ex: 2330 台積電" required></div>
+            <div class="form-group"><label>單價/配發</label><input type="number" step="0.01" id="r_price" inputmode="decimal" required></div>
+            <div class="form-group"><label>股數</label><input type="number" id="r_shares" inputmode="numeric" value="0"></div>
+            <div class="form-group"><label>手續費</label><input type="number" id="r_fee" inputmode="numeric" value="0"></div>
+            <div class="form-group"><label>交易稅(賣出)</label><input type="number" id="r_tax" inputmode="numeric" value="0"></div>
+            <div class="form-group"><button type="submit" style="height: 100%;">➕ 新增上雲端</button></div>
+        </form>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <h2>🥧 庫存資金佔比</h2>
+            <div class="chart-container"><canvas id="portfolioChart"></canvas></div>
+        </div>
+
+        <div class="card">
+            <h2>📦 未實現庫存明細 (條狀)</h2>
+            <table id="inventoryTable">
+                <thead>
+                    <tr>
+                        <th>代號與名稱</th><th>股數</th><th>均價(含息費)</th>
+                        <th style="color: var(--primary);">雲端現價</th> 
+                        <th>股票總值</th><th>未實現損益</th><th>報酬率</th><th class="no-print">手動更新</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h2 style="margin: 0;">📝 歷史交易明細 (條狀)</h2>
+            <div class="no-print">
+                <input type="text" id="filter_code" placeholder="輸入代號/名稱..." onkeyup="renderHistory()" style="padding:8px; border-radius:4px; border:1px solid #ccc;">
+            </div>
+        </div>
+        <table id="historyTable">
+            <thead>
+                <tr>
+                    <th>日期</th><th>動作</th><th>代號與名稱</th><th>單價</th><th>股數</th>
+                    <th>手續費</th><th>交易稅</th><th>收付總額</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbznl5GkrvQe8Oy7B5KMRj7YyRCjxwWzD1MDX9n96vWz12On7zJreSH6g7qAN7E4Np0-CQ/exec"; 
+        
+        let state = { inventory: {}, history: [], realizedPnL: 0 };
+        let chartInstance = null;
+        document.getElementById('r_date').valueAsDate = new Date();
+
+        window.onload = async function() {
+            document.getElementById("metric-market").innerText = "雲端同步中...";
+            try {
+                const response = await fetch(API_URL);
+                const data = await response.json();
+                
+                state = { inventory: {}, history: [], realizedPnL: 0 };
+                data.forEach(record => {
+                    record.price = parseFloat(record.price) || 0;
+                    record.shares = parseInt(record.shares) || 0;
+                    record.fee = parseInt(record.fee) || 0;
+                    record.tax = parseInt(record.tax) || 0;
+                    if (record.currentPrice !== "" && record.currentPrice !== undefined) {
+                        record.currentPrice = parseFloat(record.currentPrice);
+                    }
+                    processRecord(record, false); 
+                });
+                updateMetricsAndInventory();
+                renderHistory();
+            } catch (error) {
+                alert("連線失敗，請稍後再試。");
+                document.getElementById("metric-market").innerText = "連線失敗";
+            }
+        };
+
+        function autoCalculateTaxAndFee() {
+            const action = document.getElementById('r_action').value;
+            const price = parseFloat(document.getElementById('r_price').value) || 0;
+            const shares = parseInt(document.getElementById('r_shares').value) || 0;
+            const discount = parseFloat(document.getElementById('sys_discount').value) || 100;
+            let fee = 0, tax = 0;
+            if ((action === "買進" || action === "賣出") && price > 0 && shares > 0) {
+                fee = Math.max(20, Math.floor(price * shares * 0.001425 * (discount / 100)));
+            }
+            if (action === "賣出" && price > 0 && shares > 0) { tax = Math.floor(price * shares * 0.003); }
+            document.getElementById('r_fee').value = fee;
+            document.getElementById('r_tax').value = tax;
+        }
+        ['r_action', 'r_price', 'r_shares', 'sys_discount'].forEach(id => {
+            document.getElementById(id).addEventListener('input', autoCalculateTaxAndFee);
+        });
+
+        // 🌟 本次升級核心：全面重算手續費並覆蓋雲端
+        async function recalculateAllFees() {
+            const discount = parseFloat(document.getElementById('sys_discount').value) || 100;
+            if(!confirm(`確定要用 ${discount}% 的折讓，重新計算「所有歷史紀錄」嗎？\n(這會完全覆蓋雲端現有的稅費與損益資料！)`)) return;
+
+            const btn = document.getElementById('btn_recalc');
+            btn.innerText = "計算與同步中...";
+            btn.disabled = true;
+
+            // 1. 依時間從舊到新排序，確保庫存成本與損益推算完全正確
+            let sortedHistory = [...state.history].sort((a, b) => new Date(a.date) - new Date(b.date));
+            state.inventory = {};
+            state.realizedPnL = 0;
+
+            // 2. 迴圈重算每一筆帳
+            sortedHistory.forEach(r => {
+                if (r.action === "買進" || r.action === "賣出") {
+                    r.fee = Math.max(20, Math.floor(r.price * r.shares * 0.001425 * (discount / 100)));
+                }
+                if (r.action === "賣出") {
+                    r.tax = Math.floor(r.price * r.shares * 0.003);
+                }
+
+                if (!state.inventory[r.code]) {
+                    state.inventory[r.code] = { code: r.code, shares: 0, totalCost: 0, currentPrice: r.currentPrice || r.price };
+                }
+                let stock = state.inventory[r.code];
+
+                if (r.action === "買進") {
+                    let cost = (r.price * r.shares) + r.fee;
+                    stock.shares += r.shares; stock.totalCost += cost;
+                    r.netAmount = -cost;
+                } else if (r.action === "賣出") {
+                    let revenue = (r.price * r.shares) - r.fee - r.tax;
+                    let avgCostPerShare = stock.shares > 0 ? (stock.totalCost / stock.shares) : 0;
+                    let costOfSoldShares = avgCostPerShare * r.shares;
+                    state.realizedPnL += (revenue - costOfSoldShares);
+                    stock.shares -= r.shares; stock.totalCost -= costOfSoldShares;
+                    r.netAmount = revenue;
+                } else if (r.action === "現金股利") {
+                    r.netAmount = r.price * r.shares;
+                    state.realizedPnL += r.netAmount;
+                } else if (r.action === "股票股利") {
+                    stock.shares += r.shares;
+                }
+            });
+
+            state.history = sortedHistory;
+
+            // 3. 傳送給 Google Sheets 進行「整批覆寫」
+            try {
+                await fetch(API_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ type: "REWRITE_ALL", records: state.history }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                });
+                updateMetricsAndInventory();
+                renderHistory();
+                alert(`✅ 所有紀錄已用 ${discount}% 折讓重新計算，並成功覆蓋雲端！`);
+            } catch (error) {
+                alert("同步失敗，請檢查網路。");
+            } finally {
+                btn.innerText = "🔄 全面套用";
+                btn.disabled = false;
+            }
+        }
+
+        document.getElementById('addRecordForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            submitBtn.innerText = "寫入雲端中...";
+            submitBtn.disabled = true;
+
+            const record = {
+                date: document.getElementById('r_date').value,
+                action: document.getElementById('r_action').value,
+                code: document.getElementById('r_code').value.trim(),
+                price: parseFloat(document.getElementById('r_price').value) || 0,
+                shares: parseInt(document.getElementById('r_shares').value) || 0,
+                fee: parseInt(document.getElementById('r_fee').value) || 0,
+                tax: parseInt(document.getElementById('r_tax').value) || 0,
+                netAmount: 0 
+            };
+
+            processRecord(record, true);
+
+            try {
+                await fetch(API_URL, {
+                    method: 'POST',
+                    body: JSON.stringify(record),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' } 
+                });
+                updateMetricsAndInventory();
+                renderHistory();
+                document.getElementById('r_shares').value = 0; document.getElementById('r_fee').value = 0; document.getElementById('r_tax').value = 0;
+            } catch (error) {
+                alert("寫入失敗。");
+            } finally {
+                submitBtn.innerText = "➕ 新增上雲端";
+                submitBtn.disabled = false;
+            }
+        });
+
+        function processRecord(r, isNew) {
+            if (!state.inventory[r.code]) { 
+                state.inventory[r.code] = { code: r.code, shares: 0, totalCost: 0, currentPrice: r.currentPrice || r.price }; 
+            }
+            let stock = state.inventory[r.code];
+            if (r.currentPrice) { stock.currentPrice = r.currentPrice; }
+
+            if (r.action === "買進") {
+                let cost = (r.price * r.shares) + r.fee;
+                stock.shares += r.shares; stock.totalCost += cost;
+                r.netAmount = -cost; 
+            } else if (r.action === "賣出") {
+                let revenue = (r.price * r.shares) - r.fee - r.tax;
+                let avgCostPerShare = stock.shares > 0 ? (stock.totalCost / stock.shares) : 0;
+                let costOfSoldShares = avgCostPerShare * r.shares;
+                state.realizedPnL += (revenue - costOfSoldShares); 
+                stock.shares -= r.shares; stock.totalCost -= costOfSoldShares;
+                r.netAmount = revenue; 
+            } else if (r.action === "現金股利") {
+                r.netAmount = r.price * r.shares;
+                state.realizedPnL += r.netAmount;
+            } else if (r.action === "股票股利") {
+                stock.shares += r.shares;
+            }
+            state.history.push(r);
+        }
+
+        async function updateInlinePrice(code, btn) {
+            const priceInput = document.getElementById(`upd_price_${code}`);
+            const newPrice = parseFloat(priceInput.value);
+
+            if (state.inventory[code] && newPrice > 0) {
+                const originalText = btn.innerText;
+                btn.innerText = "...";
+                btn.disabled = true;
+                try {
+                    await fetch(API_URL, {
+                        method: 'POST',
+                        body: JSON.stringify({ type: "UPDATE_PRICE", code: code, currentPrice: newPrice }),
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                    });
+                    state.inventory[code].currentPrice = newPrice;
+                    updateMetricsAndInventory(); 
+                } catch (error) {
+                    alert("同步失敗。");
+                } finally {
+                    btn.innerText = originalText;
+                    btn.disabled = false;
+                }
+            }
+        }
+
+        function exportExcel() {
+            let csv = '\uFEFF日期,動作,代號與名稱,單價,股數,手續費,交易稅,收付總額\n';
+            let exportData = [...state.history].sort((a, b) => new Date(b.date) - new Date(a.date));
+            exportData.forEach(item => { 
+                let displayDate = String(item.date).split('T')[0].split(' ')[0];
+                csv += `${displayDate},${item.action},"${item.code}",${item.price},${item.shares},${item.fee},${item.tax},${item.netAmount}\n`; 
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a"); a.href = url; a.download = `台股雲端報表.csv`;
+            a.click(); URL.revokeObjectURL(url);
+        }
+
+        function updateMetricsAndInventory() {
+            const tbody = document.querySelector("#inventoryTable tbody"); tbody.innerHTML = "";
+            let totalCostVal = 0, totalMarketVal = 0, chartLabels = [], chartData = [];
+
+            for (let code in state.inventory) {
+                let item = state.inventory[code]; if (item.shares <= 0) continue;
+                let avgPrice = item.totalCost / item.shares, marketValue = item.shares * item.currentPrice;
+                let pnl = marketValue - item.totalCost, roi = ((pnl / item.totalCost) * 100).toFixed(2);
+                
+                totalCostVal += item.totalCost; totalMarketVal += marketValue;
+                chartLabels.push(item.code); chartData.push(marketValue);
+
+                const pnlClass = pnl >= 0 ? 'profit' : 'loss', sign = pnl > 0 ? '+' : '';
+                
+                tbody.innerHTML += `<tr>
+                    <td data-label="代號與名稱"><strong>${item.code}</strong></td>
+                    <td data-label="股數">${item.shares.toLocaleString()}</td>
+                    <td data-label="均價(含息費)">${avgPrice.toFixed(2)}</td>
+                    <td data-label="雲端現價" style="color: var(--primary); font-weight: bold;">${item.currentPrice.toFixed(2)}</td>
+                    <td data-label="股票總值" style="font-weight:bold;">${marketValue.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                    <td data-label="未實現損益" class="${pnlClass}">${sign}${pnl.toLocaleString(undefined, {maximumFractionDigits:0})}</td>
+                    <td data-label="報酬率" class="${pnlClass}">${sign}${roi}%</td>
+                    <td data-label="手動更新" class="no-print">
+                        <div class="inline-update" data-price="${item.currentPrice.toFixed(2)}">
+                            <input type="number" step="0.05" id="upd_price_${item.code}" value="${item.currentPrice.toFixed(2)}">
+                            <button class="btn-inline" onclick="updateInlinePrice('${item.code}', this)">更新</button>
+                        </div>
+                    </td>
+                </tr>`;
+            }
+
+            let totalPnl = totalMarketVal - totalCostVal;
+            document.getElementById("metric-cost").innerText = "$ " + totalCostVal.toLocaleString(undefined, {maximumFractionDigits:0});
+            document.getElementById("metric-market").innerText = "$ " + totalMarketVal.toLocaleString(undefined, {maximumFractionDigits:0});
+            document.getElementById("metric-pnl").innerText = (totalPnl > 0 ? "+$ " : "-$ ") + Math.abs(totalPnl).toLocaleString(undefined, {maximumFractionDigits:0});
+            document.getElementById("metric-pnl").style.color = totalPnl >= 0 ? 'var(--up-color)' : 'var(--down-color)';
+            document.getElementById("metric-realized").innerText = (state.realizedPnL > 0 ? "+$ " : "-$ ") + Math.abs(state.realizedPnL).toLocaleString(undefined, {maximumFractionDigits:0});
+            document.getElementById("metric-realized").style.color = state.realizedPnL >= 0 ? 'var(--up-color)' : 'var(--down-color)';
+            renderChart(chartLabels, chartData);
+        }
+
+        function renderHistory() {
+            const tbody = document.querySelector("#historyTable tbody");
+            const filterCode = document.getElementById("filter_code").value.toLowerCase(); tbody.innerHTML = "";
+            let filteredHistory = state.history.filter(item => item.code.toLowerCase().includes(filterCode));
+            
+            filteredHistory.sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(item => {
+                let actionColor = item.action.includes("買") ? 'color: var(--up-color)' : (item.action.includes("賣") ? 'color: var(--down-color)' : 'color: #f39c12');
+                let netText = item.netAmount > 0 ? `+${item.netAmount.toLocaleString()}` : item.netAmount.toLocaleString();
+                
+                let displayDate = String(item.date).split('T')[0].split(' ')[0];
+
+                tbody.innerHTML += `<tr>
+                    <td data-label="日期">${displayDate}</td>
+                    <td data-label="動作" style="${actionColor}; font-weight:bold;">${item.action}</td>
+                    <td data-label="代號與名稱"><strong>${item.code}</strong></td>
+                    <td data-label="單價">${item.price.toFixed(2)}</td>
+                    <td data-label="股數">${item.shares.toLocaleString()}</td>
+                    <td data-label="手續費">${item.fee.toLocaleString()}</td>
+                    <td data-label="交易稅">${item.tax.toLocaleString()}</td>
+                    <td data-label="收付總額" style="font-weight:bold;">${netText}</td>
+                </tr>`;
+            });
+        }
+
+        function renderChart(labels, data) {
+            const ctx = document.getElementById('portfolioChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, { type: 'doughnut', data: { labels: labels, datasets: [{ data: data, backgroundColor: ['#2980b9', '#8e44ad', '#27ae60', '#f39c12', '#c0392b', '#16a085', '#2c3e50'], borderWidth: 1 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } } });
+        }
+    </script>
+</body>
+</html>
